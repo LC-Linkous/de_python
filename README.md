@@ -1,5 +1,7 @@
 # de_python
 
+[![tests](https://github.com/LC-Linkous/de_python/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/LC-Linkous/de_python/actions/workflows/tests.yml) [![python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
+
 Simple Differential Evolution (DE) optimizer written in Python. Built on the [pso_basic](https://github.com/jonathan46000/pso_python) / genetic_python template for data collection baseline. This implementation uses the decoupled `step()` / `call_objective()` structure so that exactly one objective evaluation happens per controller loop pass, and termination conditions can be checked against fresh data.
 
 de_python has been updated to increase modularity with the optimizer suite collection.
@@ -23,6 +25,7 @@ de_python has been updated to increase modularity with the optimizer suite colle
     * [Basic DE Example](#basic-de-example)
     * [Detailed Messages](#detailed-messages)
     * [Realtime Graph](#realtime-graph)
+* [Testing](#testing)
 * [References](#references)
 * [Related Publications and Repositories](#related-publications-and-repositories)
 * [Licensing](#licensing)  
@@ -440,6 +443,20 @@ When using a THRESHOLD, the `Flist` value corresponding to the target is set to 
 `main_test_graph.py` provides an example using a parent class, and the self.suppress_output flag to control error messages that are passed back to the parent class to be printed with a timestamp. Additionally, a realtime graph shows trial vector locations at every step.
 
 NOTE: if you close the graph as the code is running, the code will continue to run, but the graph will not re-open.
+
+## Testing
+
+The `tests` folder has checks of the optimizer state machine. They do not measure how well the optimizer searches. They check the rules that every run has to follow: the run ends, `iter` counts the objective function calls, the reported best was really evaluated, nothing outside the bounds or the constraints is evaluated, failed evaluations are counted and never scored, and pausing or export/import does not change a run.
+
+To run them from the top folder of the repo:
+
+```python
+pip install numpy pandas pytest pytest-timeout
+pytest
+```
+
+The same checks run on GitHub for every push and pull request to this branch (`.github/workflows/tests.yml`), with the versions in `requirements.txt` and with the newest numpy and pandas.
+
 
 ## References
 
