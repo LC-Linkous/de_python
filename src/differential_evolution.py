@@ -31,7 +31,9 @@
 import numpy as np
 from numpy.random import Generator, MT19937
 import sys
-np.seterr(all='raise')
+# overflow, divide-by-zero and invalid values are raised so that they can be caught.
+# underflow only rounds a tiny number to 0, so it is not treated as an error
+np.seterr(all='raise', under='ignore')
 
 
 class de:
@@ -162,17 +164,10 @@ class de:
 
             # initial population: random feasible points (respawn on
             # constraint violation, like the swarm template)
-            variation = ubound - lbound
+            self.max_respawn_tries = 10000 # limit for the random search for a feasible location
             self.M = np.zeros((NO_OF_VECTORS, self.n))
             for i in range(NO_OF_VECTORS):
-                tries = 0
-                while tries < 100:
-                    tries = tries + 1
-                    x = np.round(self.rng.random(self.n) * variation + lbound,
-                                 self.number_decimals)
-                    if self.constr_func(x):
-                        break
-                self.M[i] = x
+                self.M[i] = self.random_feasible_point()
 
             self.F_pop = sys.maxsize * np.ones(NO_OF_VECTORS)
             self.F_pop_list = sys.maxsize * np.ones((NO_OF_VECTORS, self.output_size))
@@ -243,8 +238,22 @@ class de:
                 self.Flist = self.objective_function_evaluation(self.Fvals, self.targets)
                 self.iter = self.iter + 1
                 self.allow_update = 1
+                # record the result now, so that the last evaluation is never lost
+                if np.linalg.norm(self.Flist) < np.linalg.norm(self.F_Gb):
+                    self.F_Gb = np.array([np.atleast_1d(np.squeeze(np.asarray(self.Flist)))])
+                    self.Gb = 1 * self.Trials[self.current_individual]
             else:
                 self.allow_update = 0
+        elif allow_update:
+            # failed evaluation. this trial gets the worst fitness (never the fitness of
+            # the previous trial), so its parent survives. the attempt counts as an
+            # iteration, and step() moves on to the next individual.
+            self.Flist = sys.maxsize * np.ones((self.output_size, 1))
+            self.iter = self.iter + 1
+            self.allow_update = 1
+        else:
+            # paused. nothing changes, so the controller can retry the same trial
+            self.allow_update = 0
         return noError  # return is for error reporting purposes only
 
     def step(self, suppress_output):
@@ -275,9 +284,7 @@ class de:
                 self.M[i] = self.Trials[i]
                 self.F_pop[i] = trial_norm
                 self.F_pop_list[i] = np.squeeze(np.asarray(self.Flist))
-                if trial_norm < np.linalg.norm(self.F_Gb):
-                    self.F_Gb = np.array([np.atleast_1d(np.squeeze(np.asarray(self.Flist)))])
-                    self.Gb = 1 * self.Trials[i]
+                # (the global best was already updated in call_objective)
 
             # 2. ADVANCE to the next individual. when the counter wraps,
             #    the generation is complete: stage a full set of new trial
@@ -312,13 +319,21 @@ class de:
             else:
                 # constraint never satisfied: random feasible respawn,
                 # like the swarm template
-                variation = self.ubound - self.lbound
-                while True:
-                    trial = np.round(self.rng.random(self.n) * variation + self.lbound,
-                                     self.number_decimals)
-                    if self.constr_func(trial):
-                        break
+                trial = self.random_feasible_point()
             self.Trials[i] = trial
+
+    def random_feasible_point(self):
+        # random location that is inside the bounds and meets the constraints
+        variation = self.ubound - self.lbound
+        for k in range(self.max_respawn_tries):
+            x = np.round(self.rng.random(self.n) * variation + self.lbound, self.number_decimals)
+            x = np.clip(x, self.lbound, self.ubound) # rounding can step outside of a narrow range
+            if self.constr_func(x):
+                return x
+        msg = "ERROR: no location that meets the constraints was found in " + \
+            str(self.max_respawn_tries) + " random tries. Check constr_func and the bounds."
+        self.debug_message_printout(msg)
+        raise RuntimeError(msg)
 
     def make_trial(self, i, best):
         # choose 3 distinct population members, all different from i
@@ -359,7 +374,8 @@ class de:
                     trial[j] = self.lbound[j] + self.rng.random() \
                         * (self.ubound[j] - self.lbound[j])
 
-        return np.round(trial, self.number_decimals)
+        # rounding can step outside of a narrow range
+        return np.clip(np.round(trial, self.number_decimals), self.lbound, self.ubound)
 
     # funcs from other optimizers in the AntennaCAT set for stop conditions
 
